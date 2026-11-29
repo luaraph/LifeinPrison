@@ -9,13 +9,13 @@ Run these in your executor while in Life in Prison.
 **Menu** (main script, press **Left Alt** to show or hide):
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/czxcxzzxzxx/LifeinPrison/main/menu"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/luaraph/LifeinPrison/main/menu"))()
 ```
 
 **Cmd** (admin commands, Infinite Yield style command bar, default prefix `;`):
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/czxcxzzxzxx/LifeinPrison/main/cmd"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/luaraph/LifeinPrison/main/cmd"))()
 ```
 
 - **Menu:** main script for Life in Prison.
