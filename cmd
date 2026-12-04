@@ -7960,7 +7960,7 @@ CMDs[#CMDs + 1] = {NAME = 'voidtp [on/off] / voidteleport', DESC = 'Switches the
 CMDs[#CMDs + 1] = {NAME = 'teleport [player] / tp', DESC = 'Teleports you next to a player. Part of a name is enough'}
 CMDs[#CMDs + 1] = {NAME = 'teleportplace [place] / tpplace', DESC = 'Teleports you to a spot on the map, like roof or gate. Type it alone to see the list'}
 if GunModSupported then
-	CMDs[#CMDs + 1] = {NAME = 'spreadar [on/off]', DESC = 'Gives every automatic gun the same spread as the AR 15 (0.458). It resets you to apply it. Turns gunmod off'}
+	CMDs[#CMDs + 1] = {NAME = 'armode [on/off]', DESC = 'Gives every automatic gun the same spread and fire rate as the AR 15. Equip the AR 15 once so its fire rate is picked up. It resets you to apply it. Turns gunmod off'}
 	CMDs[#CMDs + 1] = {NAME = 'gunmod [on/off]', DESC = 'Infinite ammo, zero spread and full auto for your guns. It resets you to apply it (use re if you want to come back to the same spot). Infinite ammo skips the SPAS and DB Shotgun'}
 	CMDs[#CMDs + 1] = {NAME = 'kill [player]', DESC = 'Grabs a knife, waits for the player, strikes from behind when they are on the map and have no forcefield, and goes back home when they teleport to the void. Runs up to 2 minutes. Type kill stop to cancel'}
 	CMDs[#CMDs + 1] = {NAME = 'punchkill [player] / pkill', DESC = 'Same as kill but punches instead of using a knife, so no knife is needed. Type kill stop to cancel'}
@@ -9493,16 +9493,24 @@ function findPlace(text)
 	return nil
 end
 
-VoidTP = { Enabled = false }
+VoidTP = { Enabled = false, Hold = 1.1 }
 
 function teleportTo(cf)
 	local char = Players.LocalPlayer.Character
 	local root = getRoot(char)
 	if not root then return false end
 	if VoidTP.Enabled then
+		local was = root.Anchored
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.CFrame = CFrame.new(cf.X, workspace.FallenPartsDestroyHeight + 60, cf.Z)
-		game:GetService("RunService").Heartbeat:Wait()
+		root.Anchored = true
+		local RS = game:GetService("RunService")
+		local t0 = os.clock()
+		while os.clock() - t0 < VoidTP.Hold do
+			if not root.Parent or Players.LocalPlayer.Character ~= char then return false end
+			RS.Heartbeat:Wait()
+		end
+		root.Anchored = was
 		root = getRoot(Players.LocalPlayer.Character)
 		if not root then return false end
 	end
@@ -9580,7 +9588,7 @@ if GunModSupported then
 	local NO_INF_AMMO = { ["db shotgun"] = true, ["spas"] = true }
 	local NO_AUTO = { ["awm"] = true }
 	local AR_NAMES = { ["ar 15"] = true, ["ar"] = true, ["ar-15"] = true, ["ar15"] = true, ["m4a1"] = true, ["m4"] = true, ["assault rifle"] = true }
-	SpreadAR = { On = false, Ref = { spread = 0.4583564580004315 } }
+	ARMode = { On = false, Ref = { spread = 0.4583564580004315 } }
 	local GameDT = { DataTable = nil, ActiveCharacterTable = nil, TimeEncode = nil, RemotesTable = nil }
 	local FakeTime = { Value = time(), Step = 1 }
 
@@ -9716,14 +9724,20 @@ if GunModSupported then
 		if not fn then return end
 		local orig
 		orig = hookfunction(fn, newcclosure(function(toolTable, gunStats)
-			if SpreadAR.On and not GunMod.On and typeof(gunStats) == "table" then
+			if ARMode.On and not GunMod.On and typeof(gunStats) == "table" then
 				local tool = typeof(toolTable) == "table" and toolTable.Tool
 				local name = tool and string.lower(tostring(tool.Name)) or ""
 				if AR_NAMES[name] then
-					SpreadAR.Ref = { spread = 0.4583564580004315 }
-				elseif gunStats.isauto == true and SpreadAR.Ref then
-					if SpreadAR.Ref.spread ~= nil then gunStats.spread = SpreadAR.Ref.spread end
-					if SpreadAR.Ref.aimspread ~= nil and gunStats.aimspread ~= nil then gunStats.aimspread = SpreadAR.Ref.aimspread end
+					-- the AR 15 itself is left alone; its real stats are remembered
+					ARMode.Ref = {
+						spread = gunStats.spread or ARMode.Ref.spread,
+						aimspread = gunStats.aimspread,
+						firerate = gunStats.firerate,
+					}
+				elseif gunStats.isauto == true and ARMode.Ref then
+					if ARMode.Ref.spread ~= nil then gunStats.spread = ARMode.Ref.spread end
+					if ARMode.Ref.aimspread ~= nil and gunStats.aimspread ~= nil then gunStats.aimspread = ARMode.Ref.aimspread end
+					if ARMode.Ref.firerate ~= nil and gunStats.firerate ~= nil then gunStats.firerate = ARMode.Ref.firerate end
 				end
 			end
 			if GunMod.On and typeof(gunStats) == "table" then
@@ -9861,17 +9875,17 @@ if GunModSupported then
 		IYFastRespawn()
 	end)
 
-	addcmd('spreadar', {}, function(args, speaker)
+	addcmd('armode', {'spreadar'}, function(args, speaker)
 		if GunMod.Busy then return end
 		local arg = args[1] and string.lower(args[1])
 		local want
 		if arg == "on" then want = true
 		elseif arg == "off" then want = false
-		else want = not SpreadAR.On end
+		else want = not ARMode.On end
 
 		if not want then
-			SpreadAR.On = false
-			notify("SpreadAR", "Off. Resetting to get the normal stats back")
+			ARMode.On = false
+			notify("ARMode", "Off. Resetting to get the normal stats back")
 			IYFastRespawn()
 			return
 		end
@@ -9880,17 +9894,17 @@ if GunModSupported then
 		end
 		if not GunMod.Installed then
 			GunMod.Busy = true
-			notify("SpreadAR", "Loading the bypass...")
+			notify("ARMode", "Loading the bypass...")
 			local ok, err = pcall(InstallBypass)
 			GunMod.Busy = false
 			if not ok then
-				notify("SpreadAR", "Could not load: " .. tostring(err))
+				notify("ARMode", "Could not load: " .. tostring(err))
 				return
 			end
 			GunMod.Installed = true
 		end
-		SpreadAR.On = true
-		notify("SpreadAR", "On. Resetting to apply it. Every automatic gun gets the AR 15 spread")
+		ARMode.On = true
+		notify("ARMode", "On. Resetting to apply it. Every automatic gun gets the AR 15 spread" .. (ARMode.Ref.firerate and " and fire rate" or ". Equip the AR 15 once so its fire rate is picked up too"))
 		IYFastRespawn()
 	end)
 
